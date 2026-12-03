@@ -60,15 +60,28 @@ function flowHtmlCompra(ev, status) {
       (temComunidade ? flowBotaoComunidade(ev.comunidade, 'Entrar na comunidade', '<b>Grupo oficial</b> · novidades e avisos') : '') +
       '<div class="modal-obs">Evento esgotado — avisamos você se abrir novo lote.</div>';
   } else {
-    // Link do "Comprar com desconto Flow": o link cadastrado no painel
-    // (ev.linkCompra); se não houver, cai no WhatsApp.
-    var linkDesconto = ev.linkCompra
-      ? ev.linkCompra
-      : flowLinkWhats(ev, 'Quero comprar com o desconto Flow (10% OFF).');
+    // Links de venda cadastrados no painel (só os ativos, na ordem definida).
+    // 2 ou mais: um botão por link ("Pista – R$ 180"). 1 só: "Comprar ingresso".
+    // Nenhum: "Comprar ingresso" abre o WhatsApp.
+    var ativos = flowLinksAtivos(ev);
+    var botoesVenda;
+    if (ativos.length > 1) {
+      botoesVenda = ativos.map(function (l) {
+        var preco = flowPrecoTexto(l.preco);
+        var texto = (l.rotulo || 'Ingressos') + (preco ? ' – ' + preco : '');
+        return '<a class="btn-comprar-grande flow" target="_blank" rel="noopener" href="' + flowEsc(l.url) + '" data-comprar="1">' +
+          '<span class="rotulo">' + flowEsc(texto) + '</span>' +
+        '</a>';
+      }).join('');
+    } else {
+      var linkUnico = ativos.length ? ativos[0].url : flowLinkWhats(ev, 'Quero comprar meu ingresso.');
+      botoesVenda =
+        '<a class="btn-comprar-grande flow" target="_blank" rel="noopener" href="' + flowEsc(linkUnico) + '" data-comprar="1">' +
+          '<span class="rotulo">Comprar ingresso</span>' +
+        '</a>';
+    }
     html =
-      '<a class="btn-comprar-grande flow" target="_blank" rel="noopener" href="' + flowEsc(linkDesconto) + '" data-comprar="1">' +
-        '<span class="rotulo">Comprar com desconto Flow <span class="off">10% OFF</span></span>' +
-      '</a>' +
+      botoesVenda +
       '<a class="btn-comprar-grande pix" target="_blank" rel="noopener" href="' +
           flowEsc(flowLinkWhats(ev, 'Quero comprar no Pix, sem taxa.')) + '" data-comprar="1">' +
         '<span class="rotulo">Comprar no Pix <span class="tag-pix">sem taxa</span></span>' +

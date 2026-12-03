@@ -349,6 +349,56 @@ function flowLinkEvento(ev) {
   return base + '/e/' + flowSlugEvento(ev) + '/';
 }
 
+// ===== Links de venda (vários por evento) ===================================
+// ev.linksVenda = [ { rotulo, url, preco, ativo, ordem }, ... ]
+// Substitui o antigo campo único ev.linkCompra. Evento antigo que ainda só tem
+// ev.linkCompra é lido como um link "Ingressos" ativo (nenhum link se perde).
+// ev.linkCompra continua gravado com o 1º link ativo, por compatibilidade.
+
+function flowUrlValida(u) {
+  return /^https?:\/\/\S+$/i.test(String(u || '').trim());
+}
+
+function flowLinksVenda(ev) {
+  if (Array.isArray(ev.linksVenda)) {
+    return ev.linksVenda.map(function (l, i) {
+      return {
+        rotulo: String(l.rotulo || '').trim(),
+        url: String(l.url || '').trim(),
+        preco: String(l.preco || '').trim(),
+        ativo: l.ativo !== false,
+        ordem: typeof l.ordem === 'number' ? l.ordem : i + 1
+      };
+    }).sort(function (a, b) { return a.ordem - b.ordem; });
+  }
+  var antigo = String(ev.linkCompra || '').trim();
+  return antigo ? [{ rotulo: 'Ingressos', url: antigo, preco: '', ativo: true, ordem: 1 }] : [];
+}
+
+// Só os links ativos e com endereço válido, na ordem definida no painel.
+function flowLinksAtivos(ev) {
+  return flowLinksVenda(ev).filter(function (l) { return l.ativo && flowUrlValida(l.url); });
+}
+
+// Migração: evento sem lista ganha a lista a partir do link antigo.
+// Retorna true se algum evento mudou (o painel então salva).
+function flowMigrarLinksVenda(lista) {
+  var mudou = false;
+  lista.forEach(function (ev) {
+    if (Array.isArray(ev.linksVenda)) return;
+    ev.linksVenda = flowLinksVenda(ev);
+    mudou = true;
+  });
+  return mudou;
+}
+
+// "180" -> "R$ 180"; texto já formatado ("R$ 180", "A partir de R$ 90") fica igual.
+function flowPrecoTexto(p) {
+  p = String(p || '').trim();
+  if (/^\d+([.,]\d{1,2})?$/.test(p)) return 'R$ ' + p;
+  return p;
+}
+
 // ===== Status do evento ======================================================
 // ev.status (escolhido no painel):
 //   ''        = Automático: vendas abertas até a data passar; depois, pós-evento

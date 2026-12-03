@@ -253,6 +253,24 @@
     .numero-linha .n-padrao input { width: 16px; height: 16px; accent-color: var(--magenta); }
     .numero-linha .n-remover { padding: 9px 16px; font-size: 12px; }
 
+    /* Links de venda do evento */
+    .links-venda { display: flex; flex-direction: column; gap: 10px; }
+    .link-linha {
+      display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+      padding: 10px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 12px;
+    }
+    .link-linha.inativo { opacity: 0.55; }
+    .link-linha.com-erro { border-color: var(--magenta); }
+    .campo .link-linha input[type="text"] { padding: 10px 12px; font-size: 14px; }
+    .link-linha .l-rotulo { flex: 1 1 130px; min-width: 110px; }
+    .link-linha .l-url { flex: 3 1 240px; min-width: 200px; }
+    .link-linha .l-preco { flex: 0 1 110px; min-width: 90px; }
+    .link-linha .l-ativo { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+    .link-linha .l-ativo input { width: 16px; height: 16px; accent-color: var(--magenta); }
+    .link-linha .l-btn { padding: 8px 12px; font-size: 12px; letter-spacing: 0; }
+    .link-linha .l-btn:disabled { opacity: 0.3; cursor: default; }
+    .links-erro { color: #ff8fab; font-size: 13px; font-weight: 700; min-height: 1em; }
+
     .aviso {
       margin-top: 12px;
       font-size: 13px;
@@ -459,8 +477,10 @@
         <input type="text" id="f-imagem" placeholder="https://...">
       </div>
       <div class="campo largo">
-        <label for="f-link-compra">Link de compra <small>(o botão "Comprar com desconto Flow" abre este link — se ficar vazio, abre o WhatsApp)</small></label>
-        <input type="text" id="f-link-compra" placeholder="https://... (link da plataforma de venda)">
+        <label>Links de venda <small>(1 link ativo = botão "Comprar ingresso"; 2 ou mais = um botão por link, nesta ordem)</small></label>
+        <div class="links-venda" id="f-links-venda"></div>
+        <div><button type="button" class="btn btn-fantasma" id="btn-add-link">+ Adicionar link</button></div>
+        <div class="links-erro" id="f-links-erro"></div>
       </div>
       <div class="campo largo">
         <label for="f-comunidade">Link da comunidade oficial <small>(grupo do WhatsApp/Telegram desta festa ou label — se ficar vazio, o botão "Entrar na comunidade" não aparece)</small></label>
@@ -567,7 +587,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="flow-cloud.js?v=1"></script>
-  <script src="eventos.js?v=20261019"></script>
+  <script src="eventos.js?v=20261203"></script>
   <script>
     (function () {
       var eventos = flowCarregarEventos();
@@ -787,7 +807,7 @@
           selo: $('f-selo').value.trim(),
           esgotado: $('f-esgotado').checked,
           imagem: $('f-imagem').value.trim(),
-          linkCompra: $('f-link-compra').value.trim(),
+          linksVenda: lerLinksVenda(),
           comunidade: normalizarLink($('f-comunidade').value),
           lineup: $('f-lineup').value.trim(),
           regras: $('f-regras').value.trim(),
@@ -865,6 +885,124 @@
         $(id).addEventListener('input', mostrarCatsAuto);
       });
 
+      // ===== Links de venda do evento (vários) =====
+      var boxLinks = $('f-links-venda');
+
+      function linhaLinkVenda(l) {
+        var div = document.createElement('div');
+        div.className = 'link-linha' + (l.ativo === false ? ' inativo' : '');
+
+        function campo(cls, ph, valor) {
+          var i = document.createElement('input');
+          i.type = 'text'; i.className = cls; i.placeholder = ph; i.value = valor || '';
+          div.appendChild(i);
+          return i;
+        }
+        campo('l-rotulo', 'Rótulo (ex.: Pista)', l.rotulo);
+        var url = campo('l-url', 'https://... (link da plataforma de venda)', l.url);
+        campo('l-preco', 'Preço (opcional)', l.preco);
+        url.addEventListener('input', function () { div.classList.remove('com-erro'); $('f-links-erro').textContent = ''; });
+
+        var ativo = document.createElement('label');
+        ativo.className = 'l-ativo';
+        ativo.innerHTML = '<input type="checkbox" class="l-chk"> Ativo';
+        ativo.querySelector('input').checked = l.ativo !== false;
+        ativo.querySelector('input').addEventListener('change', function () {
+          div.classList.toggle('inativo', !this.checked);
+        });
+        div.appendChild(ativo);
+
+        function botao(txt, titulo, acao) {
+          var b = document.createElement('button');
+          b.type = 'button'; b.className = 'btn btn-fantasma l-btn'; b.textContent = txt; b.title = titulo;
+          b.addEventListener('click', acao);
+          div.appendChild(b);
+          return b;
+        }
+        botao('↑', 'Subir', function () {
+          if (div.previousElementSibling) boxLinks.insertBefore(div, div.previousElementSibling);
+          atualizarSetas();
+        }).className += ' l-subir';
+        botao('↓', 'Descer', function () {
+          if (div.nextElementSibling) boxLinks.insertBefore(div.nextElementSibling, div);
+          atualizarSetas();
+        }).className += ' l-descer';
+        botao('Remover', 'Remover este link', function () {
+          div.remove();
+          atualizarSetas();
+        });
+        return div;
+      }
+
+      function atualizarSetas() {
+        var linhas = boxLinks.querySelectorAll('.link-linha');
+        linhas.forEach(function (d, i) {
+          d.querySelector('.l-subir').disabled = i === 0;
+          d.querySelector('.l-descer').disabled = i === linhas.length - 1;
+        });
+      }
+
+      // Sem links, mostra uma linha vazia pronta para preencher.
+      function desenharLinksVenda(lista) {
+        boxLinks.innerHTML = '';
+        $('f-links-erro').textContent = '';
+        (lista.length ? lista : [{ rotulo: '', url: '', preco: '', ativo: true }]).forEach(function (l) {
+          boxLinks.appendChild(linhaLinkVenda(l));
+        });
+        atualizarSetas();
+      }
+
+      $('btn-add-link').addEventListener('click', function () {
+        var nova = linhaLinkVenda({ rotulo: '', url: '', preco: '', ativo: true });
+        boxLinks.appendChild(nova);
+        atualizarSetas();
+        nova.querySelector('.l-rotulo').focus();
+      });
+
+      // Linhas totalmente vazias são ignoradas. A ordem é a da tela.
+      function lerLinksVenda() {
+        var lista = [];
+        boxLinks.querySelectorAll('.link-linha').forEach(function (d) {
+          var l = {
+            rotulo: d.querySelector('.l-rotulo').value.trim(),
+            url: d.querySelector('.l-url').value.trim(),
+            preco: d.querySelector('.l-preco').value.trim(),
+            ativo: d.querySelector('.l-chk').checked
+          };
+          if (!l.rotulo && !l.url && !l.preco) return;
+          l.ordem = lista.length + 1;
+          lista.push(l);
+        });
+        return lista;
+      }
+
+      // Devolve a mensagem de erro (ou '' se estiver tudo certo).
+      function validarLinksVenda(status) {
+        var erro = '';
+        var ativos = 0;
+        boxLinks.querySelectorAll('.link-linha').forEach(function (d) {
+          var rotulo = d.querySelector('.l-rotulo').value.trim();
+          var url = d.querySelector('.l-url').value.trim();
+          var preco = d.querySelector('.l-preco').value.trim();
+          d.classList.remove('com-erro');
+          if (!rotulo && !url && !preco) return;
+          if (!flowUrlValida(url)) {
+            d.classList.add('com-erro');
+            if (!erro) erro = 'Link "' + (rotulo || 'sem rótulo') + '": o endereço precisa começar com http:// ou https://';
+            return;
+          }
+          if (d.querySelector('.l-chk').checked) ativos++;
+        });
+        // "Vendas em breve" e "Pós-evento" não mostram botão de compra.
+        if (!erro && !ativos && status !== 'proximo' && status !== 'pos') {
+          erro = 'Para publicar o evento com vendas abertas, deixe pelo menos um link de venda ativo.';
+        }
+        $('f-links-erro').textContent = erro;
+        return erro;
+      }
+
+      desenharLinksVenda([]);
+
       function preencherFormulario(ev) {
         $('f-nome').value = ev.nome || '';
         $('f-data').value = ev.data || '';
@@ -884,7 +1022,7 @@
         $('f-selo').value = ev.selo || '';
         $('f-esgotado').checked = !!ev.esgotado;
         $('f-imagem').value = ev.imagem || '';
-        $('f-link-compra').value = ev.linkCompra || '';
+        desenharLinksVenda(flowLinksVenda(ev));
         $('f-comunidade').value = ev.comunidade || '';
         $('f-lineup').value = ev.lineup || '';
         $('f-regras').value = ev.regras || '';
@@ -908,6 +1046,7 @@
       function cancelarEdicao() {
         editandoId = null;
         form.reset();
+        desenharLinksVenda([]);
         mostrarLinkEvento(null);
         mostrarDicaStatus();
         mostrarCatsAuto();
@@ -924,6 +1063,15 @@
           avisar('Preencha ao menos o nome e a data.');
           return;
         }
+        var erroLinks = validarLinksVenda(flowStatusEvento(dados));
+        if (erroLinks) {
+          avisar(erroLinks);
+          $('f-links-venda').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        // Compatibilidade: o campo antigo guarda o 1º link ativo.
+        var primeiroAtivo = dados.linksVenda.filter(function (l) { return l.ativo; })[0];
+        dados.linkCompra = primeiroAtivo ? primeiroAtivo.url : '';
 
         if (editandoId) {
           var i = eventos.findIndex(function (ev) { return ev.id === editandoId; });
@@ -1614,7 +1762,13 @@
             if (dados && dados.config) flowSalvarConfig(dados.config);
             // Eventos antigos ganham o link direto permanente (uma vez só).
             // Só quando os eventos vieram mesmo da nuvem.
-            if (dados && dados.eventos && dados.eventos.length && flowGarantirSlugs(eventos)) salvar();
+            // Também migra o link de venda único para a lista de links
+            // (o link antigo vira "Ingressos", ativo — nenhum se perde).
+            if (dados && dados.eventos && dados.eventos.length) {
+              var ganhouSlug = flowGarantirSlugs(eventos);
+              var migrouLinks = flowMigrarLinksVenda(eventos);
+              if (ganhouSlug || migrouLinks) salvar();
+            }
             desenharTudo();
             desenharNumeros();
             preencherSelectNumeros();
